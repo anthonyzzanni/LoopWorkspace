@@ -54,93 +54,24 @@ index bee1f32..72ec279 100644
          raw["cgmStatusHighlightContext"] = cgmStatusHighlightContext?.rawValue
          raw["cgmLifecycleProgressContext"] = cgmLifecycleProgressContext?.rawValue
 diff --git a/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift b/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift
-index b288c71..ab4a562 100644
+index b288c71..6a105ae 100644
 --- a/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift	
 +++ b/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift	
-@@ -84,12 +84,96 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -84,12 +84,27 @@ struct GlucoseLiveActivityConfiguration: Widget {
          }
      }
  
-+    private func dial(_ life: Double?, pod: Bool, elapsed: Bool, grace: Bool = false) -> some View {
-+        let color: Color = grace ? .orange : (pod ? .mint : .cyan)
-+        return ZStack {
-+            Circle().fill(Color.black.opacity(0.35))
-+            Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 2)
-+            if let life = life, (0.0...1.0).contains(life) {
-+                Circle().trim(from: 0, to: life == 0 ? 1 : CGFloat(elapsed ? 1 - life : life))
-+                    .stroke(life == 0 ? Color.red : color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-+                    .rotationEffect(.degrees(-90)).padding(1.25)
-+                DeviceGlyph(pod: pod).fill(Color.white, style: FillStyle(eoFill: true))
-+                    .frame(width: pod ? 15 : 16, height: 16)
-+            } else {
-+                Image(systemName: "questionmark").font(.caption.bold()).foregroundStyle(.white)
-+            }
-+        }
-+        .frame(width: 31, height: 31)
-+        .accessibilityElement(children: .ignore)
-+        .accessibilityLabel(Text(pod ? "Pod" : "CGM"))
-+        .accessibilityValue(Text(life.map { (grace ? "Grace " : "") + (elapsed ? "Trascorso " : "Residuo ") + (elapsed ? 1 - $0 : $0).formatted(.percent) } ?? "—"))
-+    }
-+
-+    private func metric(_ label: String, _ value: String?, _ unit: String, scale: CGFloat) -> some View {
-+        VStack(spacing: 1) {
-+            Text(value.map { $0 + " " + unit } ?? "—")
-+                .font(.system(size: 17 * scale, weight: .bold, design: .rounded)).monospacedDigit()
-+            Text(label).font(.system(size: 10 * scale, weight: .semibold)).opacity(0.85)
-+        }.frame(width: 51)
-+    }
-+
-+    private func details(_ state: GlucoseActivityAttributes.ContentState, expanded: Bool) -> some View {
-+        let bar = state.bar ?? ActivityBarAppearance()
-+        let elapsed = state.elapsedRings ?? false
-+        let time = Text(state.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "it_IT"))))
-+            .font(.system(size: expanded ? 12 : 11, weight: .bold, design: .rounded)).monospacedDigit()
-+        let rings = HStack(spacing: 4) {
-+            dial(state.sensorLife, pod: false, elapsed: elapsed, grace: state.sensorGrace == true)
-+            dial(state.podLife, pod: true, elapsed: elapsed)
-+        }
-+        return HStack(spacing: 5) {
-+            if expanded {
-+                Text("IOB " + (state.activityIOB.map { $0 + " U" } ?? "—"))
-+                Spacer(minLength: 0)
-+                Text("COB " + (state.activityCOB.map { $0 + " g" } ?? "—"))
-+                Spacer(minLength: 0)
-+                time
-+                rings.scaleEffect(0.71).frame(width: 48, height: 23)
-+            } else {
-+                metric("IOB", state.activityIOB, "U", scale: CGFloat(bar.scale))
-+                metric("COB", state.activityCOB, "g", scale: CGFloat(bar.scale))
-+                if bar.dividers { Divider().frame(height: 28) }
-+                VStack(spacing: 1) {
-+                    rings
-+                    time
-+                }
-+            }
-+        }
-+        .font(.system(size: 13, weight: .semibold, design: .rounded))
-+        .lineLimit(1).minimumScaleFactor(expanded ? 0.8 : 0.6)
-+    }
-+
-+    private func glassRow(_ context: ActivityViewContext<GlucoseActivityAttributes>) -> some View {
++    private func layout(_ context: ActivityViewContext<GlucoseActivityAttributes>) -> ActivityDisplayLayout {
 +        let state = context.state
-+        let bar = state.bar ?? ActivityBarAppearance()
-+        let scale = CGFloat(bar.scale)
 +        let formatter = NumberFormatter.glucoseFormatter(for: state.isMmol ? HKUnit.millimolesPerLiter : HKUnit.milligramsPerDeciliter)
-+        return HStack(spacing: 5) {
-+            HStack(spacing: 2) {
-+                Text(formatter.string(from: state.currentGlucose) ?? "—")
-+                    .font(.system(size: 39 * scale, weight: bar.style == .minimal ? .medium : .heavy, design: bar.style == .minimal ? .default : .rounded))
-+                Text(getArrowImage(state.trendType)).font(.system(size: 21 * scale, weight: .bold))
-+                Text(state.delta).font(.system(size: 14 * scale, weight: .bold, design: .rounded))
-+            }
-+            .foregroundStyle(getGlucoseColor(context: context))
-+            .frame(maxWidth: .infinity)
-+            if bar.dividers { Divider().frame(height: 28) }
-+            details(state, expanded: false).fixedSize(horizontal: true, vertical: false)
-+        }
-+        .lineLimit(1).minimumScaleFactor(0.48)
-+        .frame(height: CGFloat(bar.height))
-+        .shadow(color: .black.opacity(0.45), radius: 1.5, y: 1)
++        return ActivityDisplayLayout(bar: state.bar ?? ActivityBarAppearance(),
++            reading: formatter.string(from: state.currentGlucose) ?? "—",
++            arrow: getArrowImage(state.trendType), delta: state.delta,
++            tint: getGlucoseColor(context: context), activityIOB: state.activityIOB,
++            activityCOB: state.activityCOB, sensorLife: state.sensorLife,
++            sensorGrace: state.sensorGrace, podLife: state.podLife,
++            elapsed: state.elapsedRings ?? false,
++            clock: state.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "it_IT"))))
 +    }
 +
      @ViewBuilder
@@ -155,7 +86,7 @@ index b288c71..ab4a562 100644
                  if context.attributes.mode == .large {
                      HStack(spacing: 15) {
                          loopIcon(context)
-@@ -113,7 +197,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -113,7 +128,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
                                  preset: context.state.preset,
                                  yAxisMarks: context.state.yAxisMarks
                              )
@@ -164,7 +95,7 @@ index b288c71..ab4a562 100644
                          } else {
                              ChartView(
                                  glucoseSamples: context.state.glucoseSamples,
-@@ -128,50 +212,16 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -128,50 +143,16 @@ struct GlucoseLiveActivityConfiguration: Widget {
                                  preset: context.state.preset,
                                  yAxisMarks: context.state.yAxisMarks
                              )
@@ -217,11 +148,11 @@ index b288c71..ab4a562 100644
 +                    Label("Open the app to update the widget", systemImage: "clock.badge.exclamationmark")
 +                        .font(.caption.bold())
 +                } else {
-+                    glassRow(context)
++                    layout(context).glassRow()
                  }
              }
              if context.state.ended {
-@@ -194,8 +244,19 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -194,8 +175,14 @@ struct GlucoseLiveActivityConfiguration: Widget {
              }
          }
          .privacySensitive()
@@ -230,12 +161,7 @@ index b288c71..ab4a562 100644
 +        .padding(.horizontal, bar.style == .ultra ? 10 : 14).padding(.vertical, context.attributes.mode == .large ? 4 : 0)
 +        .background {
 +            if !context.state.ended && !context.isStale {
-+                LinearGradient(colors: [Color.white.opacity(bar.opacity), Color.blue.opacity(bar.opacity * 0.42)],
-+                               startPoint: .topLeading, endPoint: .bottomTrailing)
-+                if bar.style == .glass {
-+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-+                        .strokeBorder(Color.white.opacity(bar.opacity * 0.8), lineWidth: 0.8)
-+                }
++                layout(context).glass
 +            } else {
 +                Rectangle().fill(BackgroundStyle.background.opacity(0.4))
 +            }
@@ -243,57 +169,53 @@ index b288c71..ab4a562 100644
          .activityBackgroundTint(Color.clear)
      }
  
-@@ -212,7 +273,11 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -212,40 +199,13 @@ struct GlucoseLiveActivityConfiguration: Widget {
              ? HKUnit.millimolesPerLiter.localizedShortUnitString
              : HKUnit.milligramsPerDeciliter.localizedShortUnitString
          
 -        let glucoseColor = !context.attributes.useLimits ? .primary : getGlucoseColor(context: context)
+-        let currentBG = (glucoseFormatter.string(from: context.state.currentGlucose) ?? "??") + getArrowImage(context.state.trendType)
 +        let light = context.state.lightDashboard == true
 +        let paper = Color(red: 0.94, green: 0.95, blue: 0.97)
-+        let ink = light ? Color.black : Color.primary
-+        let caption = light ? Color.black.opacity(0.74) : Color.secondary
-+        let glucoseColor = getGlucoseColor(context: context)
-         let currentBG = (glucoseFormatter.string(from: context.state.currentGlucose) ?? "??") + getArrowImage(context.state.trendType)
          let eventualBG = formatEventualBG(value: context.state.eventualGlucose, formatter: glucoseFormatter)
-         
-@@ -223,10 +288,11 @@ struct GlucoseLiveActivityConfiguration: Widget {
-                 VStack(alignment: .leading) {
-                     Text(currentBG)
-                         .font(.headline)
+-        
+-        HStack(spacing: 10) {
+-            loopIcon(context, size: 24)
+-            
+-            HStack(alignment: .top) {
+-                VStack(alignment: .leading) {
+-                    Text(currentBG)
+-                        .font(.headline)
 -                        .foregroundStyle(glucoseColor)
-+                        .foregroundStyle(context.attributes.useLimits ? glucoseColor : ink)
-+                        .brightness(light && context.attributes.useLimits ? -0.29 : 0)
-                     Text(context.state.delta + " " + unit)
-                         .font(.caption2)
+-                    Text(context.state.delta + " " + unit)
+-                        .font(.caption2)
 -                        .foregroundStyle(Color(white: 0.7))
-+                        .foregroundStyle(caption)
-                 }
-                 
-                 Spacer()
-@@ -234,18 +300,19 @@ struct GlucoseLiveActivityConfiguration: Widget {
-                 VStack(alignment: .trailing) {
-                     Text(eventualBG)
-                         .font(.headline)
+-                }
+-                
+-                Spacer()
+-                
+-                VStack(alignment: .trailing) {
+-                    Text(eventualBG)
+-                        .font(.headline)
 -                        .foregroundStyle(.primary)
-+                        .foregroundStyle(ink)
-                     
-                     Text(unit)
-                         .font(.caption2)
+-                    
+-                    Text(unit)
+-                        .font(.caption2)
 -                        .foregroundStyle(Color(white: 0.7))
-+                        .foregroundStyle(caption)
-                 }
-             }
-         }
-         .frame(maxWidth: .infinity, maxHeight: .infinity)  // Allow HStack to use full available width
+-                }
+-            }
+-        }
+-        .frame(maxWidth: .infinity, maxHeight: .infinity)  // Allow HStack to use full available width
++        layout(context).dashboard(light: light, useLimits: context.attributes.useLimits, unit: unit,
++                                  eventualBG: eventualBG, status: loopIcon(context, size: 24))
          .privacySensitive()
-         .padding(.all, 14)
+-        .padding(.all, 14)
 -        .background(Color.clear)
-+        .background(light ? paper : Color.clear)
 +        .activityBackgroundTint(light ? paper : (context.state.clearDashboard == true ? Color.clear : nil))
      }
      
      private func formatEventualBG(value: Double?, formatter: NumberFormatter) -> String {
-@@ -269,21 +336,21 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -269,21 +229,21 @@ struct GlucoseLiveActivityConfiguration: Widget {
          return DynamicIsland {
              DynamicIslandExpandedRegion(.leading) {
                  HStack(alignment: .center) {
@@ -320,7 +242,7 @@ index b288c71..ab4a562 100644
                          .font(.headline)
                      Text(
                          context.state.isMmol
-@@ -296,40 +363,49 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -296,40 +256,49 @@ struct GlucoseLiveActivityConfiguration: Widget {
                  }
              }
              DynamicIslandExpandedRegion(.bottom) {
@@ -362,7 +284,7 @@ index b288c71..ab4a562 100644
 +                    if context.isStale || context.state.ended {
 +                        Text("Open the app to update the widget").font(.caption.bold())
 +                    } else {
-+                        details(context.state, expanded: true).padding(.horizontal, 16)
++                        layout(context).details(expanded: true).padding(.horizontal, 16)
 +                    }
 +                    if context.attributes.addPredictiveLine {
 +                        ChartView(
@@ -404,7 +326,7 @@ index b288c71..ab4a562 100644
              }
          } compactLeading: {
              Text(
-@@ -341,7 +417,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -341,7 +310,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
              .minimumScaleFactor(0.1)
          } compactTrailing: {
              Text(context.state.delta)
@@ -413,10 +335,213 @@ index b288c71..ab4a562 100644
                  .minimumScaleFactor(0.1)
          } minimal: {
              Text(
-@@ -488,3 +564,36 @@ struct GlucoseLiveActivityConfiguration: Widget {
-     }
+diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
+index f9e6271..6c65cd9 100644
+--- a/Loop/Loop.xcodeproj/project.pbxproj
++++ b/Loop/Loop.xcodeproj/project.pbxproj
+@@ -73,6 +73,7 @@
+ 		1DFE9E172447B6270082C280 /* UserNotificationAlertSchedulerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DFE9E162447B6270082C280 /* UserNotificationAlertSchedulerTests.swift */; };
+ 		3ED3198A2EB659E600820BCF /* GlucoseLiveActivityConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED319882EB659E600820BCF /* GlucoseLiveActivityConfiguration.swift */; };
+ 		3ED3198B2EB659E600820BCF /* ChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED319872EB659E600820BCF /* ChartView.swift */; };
++		B17EA500AE1234BC23004213 /* ChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED319872EB659E600820BCF /* ChartView.swift */; };
+ 		3ED3198C2EB659E600820BCF /* BasalViewActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED319862EB659E600820BCF /* BasalViewActivity.swift */; };
+ 		3ED319912EB65A2D00820BCF /* GlucoseActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED3198E2EB65A2D00820BCF /* GlucoseActivityAttributes.swift */; };
+ 		3ED319922EB65A2D00820BCF /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED3198F2EB65A2D00820BCF /* LiveActivityManager.swift */; };
+@@ -3560,6 +3561,7 @@
+ 				439897371CD2F80600223065 /* AnalyticsServicesManager.swift in Sources */,
+ 				14D906F42A846510006EB79A /* FavoriteFoodsViewModel.swift in Sources */,
+ 				3ED319912EB65A2D00820BCF /* GlucoseActivityAttributes.swift in Sources */,
++				B17EA500AE1234BC23004213 /* ChartView.swift in Sources */,
+ 				3ED319922EB65A2D00820BCF /* LiveActivityManager.swift in Sources */,
+ 				3ED319932EB65A2D00820BCF /* ChartAxisGenerator.swift in Sources */,
+ 				DDC389FE2A2C4C830066E2E8 /* GlucoseBasedApplicationFactorSelectionView.swift in Sources */,
+diff --git a/Loop/Loop/Managers/ExtensionDataManager.swift b/Loop/Loop/Managers/ExtensionDataManager.swift
+index 9261dcf..b9e9a19 100644
+--- a/Loop/Loop/Managers/ExtensionDataManager.swift
++++ b/Loop/Loop/Managers/ExtensionDataManager.swift
+@@ -141,6 +141,10 @@ final class ExtensionDataManager {
+                 context.netBasal = NetBasalContext(rate: netBasal.rate, percentage: netBasal.percent, start: netBasal.start, end: netBasal.end)
+             }
  
++            let sensor = (dataManager.cgmManager as? ActivityLifetimeProviding)?.activityLifetime
++            context.sensorLife = sensor?.remaining
++            context.sensorGrace = sensor?.grace
++            context.podLife = (dataManager.pumpManager as? ActivityLifetimeProviding)?.activityLifetime?.remaining
+             context.batteryPercentage = dataManager.pumpManager?.status.pumpBatteryChargeRemaining
+             context.reservoirCapacity = dataManager.pumpManager?.pumpReservoirCapacity
+ 
+diff --git a/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift b/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift
+index 1b3328d..61608ea 100644
+--- a/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift	
++++ b/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift	
+@@ -7,6 +7,7 @@
+ //
+ 
+ import ActivityKit
++import SwiftUI
+ import Foundation
+ import LoopKit
+ import LoopCore
+@@ -33,6 +34,16 @@ public struct GlucoseActivityAttributes: ActivityAttributes {
+         // Bottom row
+         public let bottomRow: [BottomRowItem]
+         
++        public var bar: ActivityBarAppearance? = nil
++        public var elapsedRings: Bool? = nil
++        public var lightDashboard: Bool? = nil
++        public var clearDashboard: Bool? = nil
++        public var sensorLife: Double? = nil
++        public var sensorGrace: Bool? = nil
++        public var podLife: Double? = nil
++        public var activityIOB: String? = nil
++        public var activityCOB: String? = nil
++
+         // Chart view
+         public let glucoseSamples: [GlucoseSampleAttributes]
+         public let predicatedGlucose: [Double]
+@@ -147,3 +158,175 @@ public struct GlucoseSampleAttributes: Codable, Hashable {
+     public let x: Date
+     public let y: Double
  }
++
++// Presentation only. Both targets use the same sizes and drawing code.
++@available(iOS 16.2, *)
++struct ActivityDisplayLayout {
++    let bar: ActivityBarAppearance
++    let reading: String
++    let arrow: String
++    let delta: String
++    let tint: Color
++    let activityIOB: String?
++    let activityCOB: String?
++    let sensorLife: Double?
++    let sensorGrace: Bool?
++    let podLife: Double?
++    let elapsed: Bool
++    let clock: String
++
++    private func dial(_ life: Double?, pod: Bool, elapsed: Bool, grace: Bool = false) -> some View {
++        let color: Color = grace ? .orange : (pod ? .mint : .cyan)
++        return ZStack {
++            Circle().fill(Color.black.opacity(0.35))
++            Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 2)
++            if let life = life, (0.0...1.0).contains(life) {
++                Circle().trim(from: 0, to: life == 0 ? 1 : CGFloat(elapsed ? 1 - life : life))
++                    .stroke(life == 0 ? Color.red : color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
++                    .rotationEffect(.degrees(-90)).padding(1.25)
++                DeviceGlyph(pod: pod).fill(Color.white, style: FillStyle(eoFill: true))
++                    .frame(width: pod ? 15 : 16, height: 16)
++            } else {
++                Image(systemName: "questionmark").font(.caption.bold()).foregroundStyle(.white)
++            }
++        }
++        .frame(width: 31, height: 31)
++        .accessibilityElement(children: .ignore)
++        .accessibilityLabel(Text(pod ? "Pod" : "CGM"))
++        .accessibilityValue(Text(life.map { (grace ? "Grace " : "") + (elapsed ? "Trascorso " : "Residuo ") + (elapsed ? 1 - $0 : $0).formatted(.percent) } ?? "—"))
++    }
++
++    private func metric(_ label: String, _ value: String?, _ unit: String, scale: CGFloat) -> some View {
++        VStack(spacing: 1) {
++            Text(value.map { $0 + " " + unit } ?? "—")
++                .font(.system(size: 17 * scale, weight: .bold, design: .rounded)).monospacedDigit()
++            Text(label).font(.system(size: 10 * scale, weight: .semibold)).opacity(0.85)
++        }.frame(width: 51)
++    }
++
++    func details(expanded: Bool) -> some View {
++        let time = Text(clock)
++            .font(.system(size: expanded ? 12 : 11, weight: .bold, design: .rounded)).monospacedDigit()
++        let rings = HStack(spacing: 4) {
++            dial(sensorLife, pod: false, elapsed: elapsed, grace: sensorGrace == true)
++            dial(podLife, pod: true, elapsed: elapsed)
++        }
++        return HStack(spacing: 5) {
++            if expanded {
++                Text("IOB " + (activityIOB.map { $0 + " U" } ?? "—"))
++                Spacer(minLength: 0)
++                Text("COB " + (activityCOB.map { $0 + " g" } ?? "—"))
++                Spacer(minLength: 0)
++                time
++                rings.scaleEffect(0.71).frame(width: 48, height: 23)
++            } else {
++                metric("IOB", activityIOB, "U", scale: CGFloat(bar.scale))
++                metric("COB", activityCOB, "g", scale: CGFloat(bar.scale))
++                if bar.dividers { Divider().frame(height: 28) }
++                VStack(spacing: 1) {
++                    rings
++                    time
++                }
++            }
++        }
++        .font(.system(size: 13, weight: .semibold, design: .rounded))
++        .lineLimit(1).minimumScaleFactor(expanded ? 0.8 : 0.6)
++    }
++
++    func glassRow() -> some View {
++        let scale = CGFloat(bar.scale)
++        return HStack(spacing: 5) {
++            HStack(spacing: 2) {
++                Text(reading)
++                    .font(.system(size: 39 * scale, weight: bar.style == .minimal ? .medium : .heavy, design: bar.style == .minimal ? .default : .rounded))
++                Text(arrow).font(.system(size: 21 * scale, weight: .bold))
++                Text(delta).font(.system(size: 14 * scale, weight: .bold, design: .rounded))
++            }
++            .foregroundStyle(tint)
++            .frame(maxWidth: .infinity)
++            if bar.dividers { Divider().frame(height: 28) }
++            details(expanded: false).fixedSize(horizontal: true, vertical: false)
++        }
++        .lineLimit(1).minimumScaleFactor(0.48)
++        .frame(height: CGFloat(bar.height))
++        .shadow(color: .black.opacity(0.45), radius: 1.5, y: 1)
++    }
++
++    @ViewBuilder var glass: some View {
++        LinearGradient(colors: [Color.white.opacity(bar.opacity), Color.blue.opacity(bar.opacity * 0.42)],
++                       startPoint: .topLeading, endPoint: .bottomTrailing)
++        if bar.style == .glass {
++            RoundedRectangle(cornerRadius: 22, style: .continuous)
++                .strokeBorder(Color.white.opacity(bar.opacity * 0.8), lineWidth: 0.8)
++        }
++    }
++
++    func dashboard<Status: View>(light: Bool, useLimits: Bool, unit: String, eventualBG: String, status: Status) -> some View {
++        let paper = Color(red: 0.94, green: 0.95, blue: 0.97)
++        let ink = light ? Color.black : Color.primary
++        let caption = light ? Color.black.opacity(0.74) : Color.secondary
++        return HStack(spacing: 10) {
++            status
++
++            HStack(alignment: .top) {
++                VStack(alignment: .leading) {
++                    Text(reading + arrow)
++                        .font(.headline)
++                        .foregroundStyle(useLimits ? tint : ink)
++                        .brightness(light && useLimits ? -0.29 : 0)
++                    Text(delta + " " + unit)
++                        .font(.caption2)
++                        .foregroundStyle(caption)
++                }
++
++                Spacer()
++
++                VStack(alignment: .trailing) {
++                    Text(eventualBG)
++                        .font(.headline)
++                        .foregroundStyle(ink)
++
++                    Text(unit)
++                        .font(.caption2)
++                        .foregroundStyle(caption)
++                }
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity)  // Allow HStack to use full available width
++        .padding(.all, 14)
++        .background(light ? paper : Color.clear)
++    }
++}
 +
 +private struct DeviceGlyph: Shape {
 +    let pod: Bool
@@ -450,42 +575,6 @@ index b288c71..ab4a562 100644
 +        return p.applying(CGAffineTransform(scaleX: rect.width, y: rect.height))
 +    }
 +}
-diff --git a/Loop/Loop/Managers/ExtensionDataManager.swift b/Loop/Loop/Managers/ExtensionDataManager.swift
-index 9261dcf..b9e9a19 100644
---- a/Loop/Loop/Managers/ExtensionDataManager.swift
-+++ b/Loop/Loop/Managers/ExtensionDataManager.swift
-@@ -141,6 +141,10 @@ final class ExtensionDataManager {
-                 context.netBasal = NetBasalContext(rate: netBasal.rate, percentage: netBasal.percent, start: netBasal.start, end: netBasal.end)
-             }
- 
-+            let sensor = (dataManager.cgmManager as? ActivityLifetimeProviding)?.activityLifetime
-+            context.sensorLife = sensor?.remaining
-+            context.sensorGrace = sensor?.grace
-+            context.podLife = (dataManager.pumpManager as? ActivityLifetimeProviding)?.activityLifetime?.remaining
-             context.batteryPercentage = dataManager.pumpManager?.status.pumpBatteryChargeRemaining
-             context.reservoirCapacity = dataManager.pumpManager?.pumpReservoirCapacity
- 
-diff --git a/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift b/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift
-index 1b3328d..4c7a162 100644
---- a/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift	
-+++ b/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift	
-@@ -33,6 +33,16 @@ public struct GlucoseActivityAttributes: ActivityAttributes {
-         // Bottom row
-         public let bottomRow: [BottomRowItem]
-         
-+        public var bar: ActivityBarAppearance? = nil
-+        public var elapsedRings: Bool? = nil
-+        public var lightDashboard: Bool? = nil
-+        public var clearDashboard: Bool? = nil
-+        public var sensorLife: Double? = nil
-+        public var sensorGrace: Bool? = nil
-+        public var podLife: Double? = nil
-+        public var activityIOB: String? = nil
-+        public var activityCOB: String? = nil
-+
-         // Chart view
-         public let glucoseSamples: [GlucoseSampleAttributes]
-         public let predicatedGlucose: [Double]
 diff --git a/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift b/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift
 index 5d9122c..7528ada 100644
 --- a/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift	
@@ -571,15 +660,17 @@ index 46fc560..52dd1b3 100644
          self.mode = liveActivitySettings.mode
          self.addPredictiveLine = liveActivitySettings.addPredictiveLine
 diff --git a/Loop/Loop/Views/LiveActivityManagementView.swift b/Loop/Loop/Views/LiveActivityManagementView.swift
-index fac5576..7468535 100644
+index fac5576..52b8151 100644
 --- a/Loop/Loop/Views/LiveActivityManagementView.swift
 +++ b/Loop/Loop/Views/LiveActivityManagementView.swift
-@@ -16,99 +16,72 @@ struct LiveActivityManagementView: View {
+@@ -16,99 +16,74 @@ struct LiveActivityManagementView: View {
      @StateObject private var viewModel = LiveActivityManagementViewModel()
      @State private var previousViewModel = LiveActivityManagementViewModel()
      
 -    @State private var isDirty = false
 -   
++    @State private var surface = 0
++
 +    private var isDirty: Bool {
 +        viewModel.bar != previousViewModel.bar ||
 +        viewModel.elapsedRings != previousViewModel.elapsedRings ||
@@ -721,7 +812,7 @@ index fac5576..7468535 100644
      }
      
      @ViewBuilder
-@@ -122,8 +95,75 @@ struct LiveActivityManagementView: View {
+@@ -122,8 +97,136 @@ struct LiveActivityManagementView: View {
          }
      }
      
@@ -757,35 +848,96 @@ index fac5576..7468535 100644
 +    }
 +
 +    private var barPreview: some View {
-+        let bar = viewModel.bar
-+        let scale = CGFloat(bar.scale)
-+        return VStack(alignment: .leading, spacing: 6) {
-+            Text("Anteprima indicativa").font(.caption).foregroundStyle(.secondary)
-+            HStack(spacing: 6) {
-+                Text("— ↗").font(.system(size: 34 * scale, weight: bar.style == .minimal ? .medium : .heavy, design: .rounded))
-+                    .foregroundStyle(.green).frame(maxWidth: .infinity)
-+                if bar.dividers { Divider().frame(height: 27) }
-+                ForEach(["IOB", "COB"], id: \.self) { label in
-+                    VStack(spacing: 1) {
-+                        Text("—").font(.system(size: 17 * scale, weight: .bold))
-+                        Text(label).font(.system(size: 10 * scale))
-+                    }.frame(maxWidth: .infinity)
-+                }
-+                if bar.dividers { Divider().frame(height: 27) }
-+                VStack(spacing: 2) {
-+                    HStack(spacing: 4) {
-+                        Circle().stroke(Color.cyan, lineWidth: 2)
-+                        Circle().stroke(Color.mint, lineWidth: 2)
-+                    }.frame(width: 50, height: 23)
-+                    Text("--:--").font(.caption2)
-+                }
++        VStack(alignment: .leading, spacing: 10) {
++            Picker("Anteprima", selection: $surface) {
++                Text("Blocco").tag(0)
++                Text("Espansa").tag(1)
++                Text("CarPlay").tag(2)
++            }.pickerStyle(.segmented)
++            if #available(iOS 16.2, *) {
++                demoSurface
++                    .environment(\.colorScheme, .dark)
 +            }
-+            .foregroundStyle(.white).padding(.horizontal, 10)
-+            .frame(height: CGFloat(bar.height))
-+            .background(LinearGradient(colors: [.white.opacity(bar.opacity), .blue.opacity(bar.opacity * 0.42)], startPoint: .topLeading, endPoint: .bottomTrailing))
-+            .background(Color(red: 0.13, green: 0.22, blue: 0.33))
-+            .clipShape(RoundedRectangle(cornerRadius: 19))
 +        }
++        .listRowInsets(EdgeInsets(top: 10, leading: 6, bottom: 10, trailing: 6))
++    }
++
++    @available(iOS 16.2, *)
++    private var sampleChart: some View {
++        let mmol = displayGlucosePreference.unit == .millimolesPerLiter
++        let divisor = mmol ? 18.0 : 1.0
++        let low = mmol ? viewModel.lowerLimitChartMmol : viewModel.lowerLimitChartMg
++        let high = mmol ? viewModel.upperLimitChartMmol : viewModel.upperLimitChartMg
++        let end = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: Date()) ?? Date()
++        let history: [Double] = [123, 126, 128, 132, 135, 136, 134, 131, 127, 123, 118, 114, 110, 106, 102, 98, 96, 95, 96, 98, 101, 104, 106, 109, 112]
++        let samples = history.enumerated().map { index, value in
++            GlucoseSampleAttributes(x: end.addingTimeInterval(Double(index - 24) * 300), y: value / divisor)
++        }
++        let forecast: [Double] = [112, 115, 118, 120, 122, 124, 125, 126, 126, 125, 124, 123, 122]
++        let marks: [Double] = mmol ? [3, 6, 9, 12] : [50, 100, 150, 200]
++        let range = GlucoseRangeValue(id: UUID(), minValue: 90 / divisor, maxValue: 110 / divisor,
++                                      startDate: end.addingTimeInterval(-7200),
++                                      endDate: end.addingTimeInterval(viewModel.addPredictiveLine ? 3600 : 0))
++        return ChartView(glucoseSamples: samples,
++                         predicatedGlucose: viewModel.addPredictiveLine ? forecast.map { $0 / divisor } : [],
++                         predicatedStartDate: end, predicatedInterval: 300, useLimits: viewModel.useLimits,
++                         lowerLimit: low, upperLimit: high, glucoseRanges: [range], preset: nil, yAxisMarks: marks)
++    }
++
++    @available(iOS 16.2, *)
++    private var demoSurface: some View {
++        let bar = viewModel.bar
++        let mmol = displayGlucosePreference.unit == .millimolesPerLiter
++        let unit = displayGlucosePreference.unit.localizedShortUnitString
++        let value = mmol ? 6.2 : 112.0
++        let low = mmol ? viewModel.lowerLimitChartMmol : viewModel.lowerLimitChartMg
++        let high = mmol ? viewModel.upperLimitChartMmol : viewModel.upperLimitChartMg
++        let tint: Color = !viewModel.useLimits ? .primary : (value < low ? .red : (value > high ? .orange : .green))
++        let demo = ActivityDisplayLayout(bar: bar, reading: mmol ? "6,2" : "112", arrow: "↗",
++            delta: mmol ? "+0,2" : "+3", tint: tint, activityIOB: "1,2", activityCOB: "18",
++            sensorLife: 0.58, sensorGrace: false, podLife: 0.74, elapsed: viewModel.elapsedRings, clock: "09:41")
++        let ring = Circle().stroke(Color.green, lineWidth: 5).frame(width: 24, height: 24)
++        return VStack(alignment: .leading, spacing: 6) {
++            Text("DEMO · Dati simulati").font(.caption.bold()).foregroundStyle(.white)
++            if surface == 0 {
++                VStack(spacing: 3) {
++                    if viewModel.mode == .large {
++                        HStack(spacing: 15) {
++                            ring
++                            sampleChart.frame(height: min(85, 148 - CGFloat(bar.height)))
++                        }
++                    }
++                    demo.glassRow()
++                }
++                .padding(.horizontal, bar.style == .ultra ? 10 : 14)
++                .padding(.vertical, viewModel.mode == .large ? 4 : 0)
++                .background { demo.glass }
++                .clipShape(RoundedRectangle(cornerRadius: 22))
++            } else if surface == 1 {
++                VStack(spacing: 9) {
++                    HStack {
++                        ring
++                        Text(demo.reading + demo.arrow).font(.system(size: 27, weight: .heavy, design: .rounded)).foregroundStyle(tint)
++                        Spacer()
++                        Text(demo.delta).font(.headline).foregroundStyle(tint)
++                        Text(unit).font(.subheadline).foregroundStyle(.secondary)
++                    }.padding(.horizontal, 16)
++                    demo.details(expanded: true).padding(.horizontal, 16)
++                    sampleChart.frame(height: 51).padding(.horizontal, 10)
++                }
++                .padding(.vertical, 12).background(Color.black).clipShape(RoundedRectangle(cornerRadius: 28))
++            } else {
++                demo.dashboard(light: viewModel.lightDashboard, useLimits: viewModel.useLimits,
++                               unit: unit, eventualBG: mmol ? "6,8" : "122", status: ring)
++                    .frame(height: 88)
++                    .background(Color.black.opacity(viewModel.clearDashboard ? 0.18 : 0.78))
++                    .clipShape(RoundedRectangle(cornerRadius: 19))
++            }
++        }
++        .foregroundStyle(.white)
++        .padding(.vertical, 9).padding(.horizontal, 4)
++        .background(LinearGradient(colors: [Color.indigo, Color.blue.opacity(0.45), Color.teal.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
++        .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 18))
 +    }
 +
      private func save() {
@@ -797,7 +949,7 @@ index fac5576..7468535 100644
          settings.enabled = viewModel.enabled
          settings.mode = viewModel.mode
          settings.addPredictiveLine = viewModel.addPredictiveLine
-@@ -136,7 +176,6 @@ struct LiveActivityManagementView: View {
+@@ -136,7 +239,6 @@ struct LiveActivityManagementView: View {
          UserDefaults.standard.liveActivity = settings
          NotificationCenter.default.post(name: .LiveActivitySettingsChanged, object: settings)
          
