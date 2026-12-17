@@ -54,20 +54,20 @@ index bee1f32..72ec279 100644
          raw["cgmStatusHighlightContext"] = cgmStatusHighlightContext?.rawValue
          raw["cgmLifecycleProgressContext"] = cgmLifecycleProgressContext?.rawValue
 diff --git a/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift b/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift
-index b288c71..1fcbc01 100644
+index b288c71..e69a71a 100644
 --- a/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift	
 +++ b/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift	
-@@ -84,6 +84,71 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -84,6 +84,82 @@ struct GlucoseLiveActivityConfiguration: Widget {
          }
      }
  
-+    private func dial(_ life: Double?, pod: Bool, grace: Bool = false) -> some View {
++    private func dial(_ life: Double?, pod: Bool, elapsed: Bool, grace: Bool = false) -> some View {
 +        let color: Color = grace ? .orange : (pod ? .mint : .cyan)
 +        return ZStack {
 +            Circle().fill(Color.black.opacity(0.35))
 +            Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 2)
 +            if let life = life, (0.0...1.0).contains(life) {
-+                Circle().trim(from: 0, to: life == 0 ? 1 : CGFloat(life))
++                Circle().trim(from: 0, to: life == 0 ? 1 : CGFloat(elapsed ? 1 - life : life))
 +                    .stroke(life == 0 ? Color.red : color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
 +                    .rotationEffect(.degrees(-90)).padding(1.25)
 +                DeviceGlyph(pod: pod).fill(Color.white, style: FillStyle(eoFill: true))
@@ -79,7 +79,7 @@ index b288c71..1fcbc01 100644
 +        .frame(width: 31, height: 31)
 +        .accessibilityElement(children: .ignore)
 +        .accessibilityLabel(Text(pod ? "Pod" : "CGM"))
-+        .accessibilityValue(Text(life.map { (grace ? "Grace " : "") + $0.formatted(.percent) } ?? "—"))
++        .accessibilityValue(Text(life.map { (grace ? "Grace " : "") + (elapsed ? "Trascorso " : "Residuo ") + (elapsed ? 1 - $0 : $0).formatted(.percent) } ?? "—"))
 +    }
 +
 +    private func metric(_ label: String, _ value: String?, _ unit: String) -> some View {
@@ -91,21 +91,32 @@ index b288c71..1fcbc01 100644
 +    }
 +
 +    private func details(_ state: GlucoseActivityAttributes.ContentState, expanded: Bool) -> some View {
-+        HStack(spacing: expanded ? 12 : 4) {
-+            metric("IOB", state.activityIOB, "U")
-+            metric("COB", state.activityCOB, "g")
-+            if expanded { Spacer(minLength: 0) }
-+            let time = Text(state.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "it_IT"))))
-+                .font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit()
-+            if expanded { time }
-+            VStack(spacing: 1) {
-+                HStack(spacing: 4) {
-+                    dial(state.sensorLife, pod: false, grace: state.sensorGrace == true)
-+                    dial(state.podLife, pod: true)
++        let elapsed = state.elapsedRings ?? true
++        let time = Text(state.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "it_IT"))))
++            .font(.system(size: expanded ? 12 : 11, weight: .bold, design: .rounded)).monospacedDigit()
++        let rings = HStack(spacing: 4) {
++            dial(state.sensorLife, pod: false, elapsed: elapsed, grace: state.sensorGrace == true)
++            dial(state.podLife, pod: true, elapsed: elapsed)
++        }
++        return HStack(spacing: 5) {
++            if expanded {
++                Text("IOB " + (state.activityIOB.map { $0 + " U" } ?? "—"))
++                Spacer(minLength: 0)
++                Text("COB " + (state.activityCOB.map { $0 + " g" } ?? "—"))
++                Spacer(minLength: 0)
++                time
++                rings.scaleEffect(0.71).frame(width: 48, height: 23)
++            } else {
++                metric("IOB", state.activityIOB, "U")
++                metric("COB", state.activityCOB, "g")
++                VStack(spacing: 1) {
++                    rings
++                    time
 +                }
-+                if !expanded { time }
 +            }
-+        }.lineLimit(1).minimumScaleFactor(0.6)
++        }
++        .font(.system(size: 13, weight: .semibold, design: .rounded))
++        .lineLimit(1).minimumScaleFactor(expanded ? 0.8 : 0.6)
 +    }
 +
 +    private func glassRow(_ context: ActivityViewContext<GlucoseActivityAttributes>) -> some View {
@@ -129,7 +140,7 @@ index b288c71..1fcbc01 100644
      @ViewBuilder
      private func fullLockScreenView(
          context: ActivityViewContext<GlucoseActivityAttributes>
-@@ -133,45 +198,11 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -133,45 +209,11 @@ struct GlucoseLiveActivityConfiguration: Widget {
                      }
                  }
                  
@@ -180,7 +191,7 @@ index b288c71..1fcbc01 100644
                  }
              }
              if context.state.ended {
-@@ -194,8 +225,15 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -194,8 +236,15 @@ struct GlucoseLiveActivityConfiguration: Widget {
              }
          }
          .privacySensitive()
@@ -198,7 +209,33 @@ index b288c71..1fcbc01 100644
          .activityBackgroundTint(Color.clear)
      }
  
-@@ -269,21 +307,21 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -226,7 +275,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+                         .foregroundStyle(glucoseColor)
+                     Text(context.state.delta + " " + unit)
+                         .font(.caption2)
+-                        .foregroundStyle(Color(white: 0.7))
++                        .foregroundStyle(Color.secondary)
+                 }
+                 
+                 Spacer()
+@@ -238,7 +287,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+                     
+                     Text(unit)
+                         .font(.caption2)
+-                        .foregroundStyle(Color(white: 0.7))
++                        .foregroundStyle(Color.secondary)
+                 }
+             }
+         }
+@@ -246,6 +295,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+         .privacySensitive()
+         .padding(.all, 14)
+         .background(Color.clear)
++        .activityBackgroundTint(context.state.clearDashboard == true ? Color.clear : nil)
+     }
+     
+     private func formatEventualBG(value: Double?, formatter: NumberFormatter) -> String {
+@@ -269,21 +319,21 @@ struct GlucoseLiveActivityConfiguration: Widget {
          return DynamicIsland {
              DynamicIslandExpandedRegion(.leading) {
                  HStack(alignment: .center) {
@@ -225,7 +262,7 @@ index b288c71..1fcbc01 100644
                          .font(.headline)
                      Text(
                          context.state.isMmol
-@@ -296,40 +334,49 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -296,40 +346,49 @@ struct GlucoseLiveActivityConfiguration: Widget {
                  }
              }
              DynamicIslandExpandedRegion(.bottom) {
@@ -263,7 +300,7 @@ index b288c71..1fcbc01 100644
 -                    )
 -                    .frame(height: 75)
 -                }
-+                VStack(spacing: 3) {
++                VStack(spacing: 9) {
 +                    if context.isStale || context.state.ended {
 +                        Text("Open the app to update the widget").font(.caption.bold())
 +                    } else {
@@ -286,7 +323,7 @@ index b288c71..1fcbc01 100644
 +                            preset: context.state.preset,
 +                            yAxisMarks: context.state.yAxisMarks
 +                        )
-+                        .frame(height: 59)
++                        .frame(height: 51)
 +                        .padding(.horizontal, 10)
 +                    } else {
 +                        ChartView(
@@ -302,14 +339,14 @@ index b288c71..1fcbc01 100644
 +                            preset: context.state.preset,
 +                            yAxisMarks: context.state.yAxisMarks
 +                        )
-+                        .frame(height: 59)
++                        .frame(height: 51)
 +                        .padding(.horizontal, 10)
 +                    }
-+                }.privacySensitive().padding(.bottom, 4)
++                }.privacySensitive().padding(.bottom, 9)
              }
          } compactLeading: {
              Text(
-@@ -341,7 +388,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -341,7 +400,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
              .minimumScaleFactor(0.1)
          } compactTrailing: {
              Text(context.state.delta)
@@ -318,7 +355,7 @@ index b288c71..1fcbc01 100644
                  .minimumScaleFactor(0.1)
          } minimal: {
              Text(
-@@ -488,3 +535,36 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -488,3 +547,36 @@ struct GlucoseLiveActivityConfiguration: Widget {
      }
  
  }
@@ -371,13 +408,15 @@ index 9261dcf..b9e9a19 100644
              context.reservoirCapacity = dataManager.pumpManager?.pumpReservoirCapacity
  
 diff --git a/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift b/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift
-index 1b3328d..b65c005 100644
+index 1b3328d..e2e8114 100644
 --- a/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift	
 +++ b/Loop/Loop/Managers/Live Activity/GlucoseActivityAttributes.swift	
-@@ -33,6 +33,12 @@ public struct GlucoseActivityAttributes: ActivityAttributes {
+@@ -33,6 +33,14 @@ public struct GlucoseActivityAttributes: ActivityAttributes {
          // Bottom row
          public let bottomRow: [BottomRowItem]
          
++        public var elapsedRings: Bool? = nil
++        public var clearDashboard: Bool? = nil
 +        public var sensorLife: Double? = nil
 +        public var sensorGrace: Bool? = nil
 +        public var podLife: Double? = nil
@@ -388,7 +427,7 @@ index 1b3328d..b65c005 100644
          public let glucoseSamples: [GlucoseSampleAttributes]
          public let predicatedGlucose: [Double]
 diff --git a/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift b/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift
-index 5d9122c..3bac994 100644
+index 5d9122c..541097e 100644
 --- a/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift	
 +++ b/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift	
 @@ -118,13 +118,6 @@ class LiveActivityManager : LiveActivityManagerProxy {
@@ -423,10 +462,12 @@ index 5d9122c..3bac994 100644
                  // In order to prevent maxSize errors, only allow the last 100 samples to be sent
                  // Will most likely not be an issue, might be an issue for debugging/CGM simulator with 5sec interval
                  glucoseSamples: glucoseSamples.suffix(100).map { item in
-@@ -201,6 +194,17 @@ class LiveActivityManager : LiveActivityManagerProxy {
+@@ -201,6 +194,19 @@ class LiveActivityManager : LiveActivityManagerProxy {
                  yAxisMarks: chartYAxis
              )
              
++            state.elapsedRings = self.settings.elapsedRings
++            state.clearDashboard = self.settings.clearDashboard
 +            state.activityIOB = await self.getInsulinOnBoard()
 +            if let snapshot = statusContext, let stamp = snapshot.createdAt,
 +               (-600.0...0.0).contains(stamp.timeIntervalSinceNow) {
@@ -441,6 +482,244 @@ index 5d9122c..3bac994 100644
              await self.activity?.update(ActivityContent(
                  state: state,
                  staleDate: Date.now.addingTimeInterval(.hours(1))
+diff --git a/Loop/Loop/View Models/LiveActivityManagementViewModel.swift b/Loop/Loop/View Models/LiveActivityManagementViewModel.swift
+index 46fc560..454b530 100644
+--- a/Loop/Loop/View Models/LiveActivityManagementViewModel.swift	
++++ b/Loop/Loop/View Models/LiveActivityManagementViewModel.swift	
+@@ -10,6 +10,8 @@ import Foundation
+ import LoopCore
+ 
+ class LiveActivityManagementViewModel : ObservableObject {
++    @Published var elapsedRings: Bool
++    @Published var clearDashboard: Bool
+     @Published var enabled: Bool
+     @Published var mode: LiveActivityMode
+     @Published var isEditingMode: Bool = false
+@@ -23,6 +25,8 @@ class LiveActivityManagementViewModel : ObservableObject {
+     init() {
+         let liveActivitySettings = UserDefaults.standard.liveActivity ?? LiveActivitySettings()
+         
++        self.elapsedRings = liveActivitySettings.elapsedRings
++        self.clearDashboard = liveActivitySettings.clearDashboard
+         self.enabled = liveActivitySettings.enabled
+         self.mode = liveActivitySettings.mode
+         self.addPredictiveLine = liveActivitySettings.addPredictiveLine
+diff --git a/Loop/Loop/Views/LiveActivityManagementView.swift b/Loop/Loop/Views/LiveActivityManagementView.swift
+index fac5576..114885e 100644
+--- a/Loop/Loop/Views/LiveActivityManagementView.swift
++++ b/Loop/Loop/Views/LiveActivityManagementView.swift
+@@ -16,99 +16,67 @@ struct LiveActivityManagementView: View {
+     @StateObject private var viewModel = LiveActivityManagementViewModel()
+     @State private var previousViewModel = LiveActivityManagementViewModel()
+     
+-    @State private var isDirty = false
+-   
++    private var isDirty: Bool {
++        viewModel.elapsedRings != previousViewModel.elapsedRings ||
++        viewModel.clearDashboard != previousViewModel.clearDashboard ||
++        viewModel.enabled != previousViewModel.enabled ||
++        viewModel.mode != previousViewModel.mode ||
++        viewModel.addPredictiveLine != previousViewModel.addPredictiveLine ||
++        viewModel.useLimits != previousViewModel.useLimits ||
++        viewModel.upperLimitChartMg != previousViewModel.upperLimitChartMg ||
++        viewModel.lowerLimitChartMg != previousViewModel.lowerLimitChartMg ||
++        viewModel.upperLimitChartMmol != previousViewModel.upperLimitChartMmol ||
++        viewModel.lowerLimitChartMmol != previousViewModel.lowerLimitChartMmol
++    }
++
+     var body: some View {
+         VStack {
+             List {
+-                Section(header: Text("Lock Screen / Dynamic Island / CarPlay")) {
+-                    Toggle(NSLocalizedString("Enabled", comment: "Title for enable live activity toggle"), isOn: $viewModel.enabled)
+-                        .onChange(of: viewModel.enabled) { _ in
+-                            self.isDirty = previousViewModel.enabled != viewModel.enabled
+-                        }
++                Section {
++                    Toggle("Attività in tempo reale", isOn: $viewModel.enabled)
+                 }
+-
+-                Section(header: Text("Select Lock Screen Display Options")){
+-                    ExpandableSetting(
+-                        isEditing: $viewModel.isEditingMode,
+-                        leadingValueContent: {
+-                            Text(NSLocalizedString("Mode", comment: "Title for mode live activity toggle"))
+-                                .foregroundStyle(viewModel.isEditingMode ? .blue : .primary)
+-                        },
+-                        trailingValueContent: {
+-                            Text(viewModel.mode.name())
+-                                .foregroundStyle(viewModel.isEditingMode ? .blue : .primary)
+-                        },
+-                        expandedContent: {
+-                            ResizeablePicker(selection: self.$viewModel.mode.animation(),
+-                                             data: LiveActivityMode.all,
+-                                             formatter: { $0.name() })
+-                        }
+-                    )
+-                    .onChange(of: viewModel.mode) { _ in
+-                        self.isDirty = previousViewModel.mode != viewModel.mode
+-                    }
++                Section(header: Text("Schermata di blocco")) {
++                    Picker("Formato", selection: $viewModel.mode) {
++                        Text("Solo barra").tag(LiveActivityMode.small)
++                        Text("Con grafico").tag(LiveActivityMode.large)
++                    }.pickerStyle(.segmented)
+                 }
+-                
+-                Section(header: Text("Display Control Options")) {
+-                    Toggle(NSLocalizedString("Display prediction in plot", comment: "Title for prediction line toggle"), isOn: $viewModel.addPredictiveLine)
+-                        .transition(.move(edge: viewModel.mode == .large ? .top : .bottom))
+-                        .onChange(of: viewModel.addPredictiveLine) { _ in
+-                            self.isDirty = previousViewModel.addPredictiveLine != viewModel.addPredictiveLine
+-                        }
+-                    
+-                    Toggle(NSLocalizedString("Display colors for glucose", comment: "Title for glucose coloring"), isOn: $viewModel.useLimits)
+-                        .transition(.move(edge: viewModel.mode == .large ? .top : .bottom))
+-                        .onChange(of: viewModel.useLimits) { _ in
+-                            self.isDirty = previousViewModel.useLimits != viewModel.useLimits
+-                        }
+-                    
+-                    if self.viewModel.useLimits {
+-                        if self.displayGlucosePreference.unit == .millimolesPerLiter {
+-                            TextInput(label: "Upper limit", value: $viewModel.upperLimitChartMmol)
+-                                .transition(.move(edge: viewModel.useLimits ? .top : .bottom))
+-                                .onChange(of: viewModel.upperLimitChartMmol) { _ in
+-                                    self.isDirty = previousViewModel.upperLimitChartMmol != viewModel.upperLimitChartMmol
+-                                }
+-                            TextInput(label: "Lower limit", value: $viewModel.lowerLimitChartMmol)
+-                                .transition(.move(edge: viewModel.useLimits ? .top : .bottom))
+-                                .onChange(of: viewModel.lowerLimitChartMmol) { _ in
+-                                    self.isDirty = previousViewModel.lowerLimitChartMmol != viewModel.lowerLimitChartMmol
+-                                }
++                Section(header: Text("Grafico e Dynamic Island")) {
++                    Toggle("Mostra previsione", isOn: $viewModel.addPredictiveLine)
++                }
++                Section(header: Text("Anelli dei dispositivi"), footer: Text("Azzurro per il sensore, verde per il Pod. L’arancione indica il periodo supplementare del sensore. Il punto interrogativo indica dati mancanti.")) {
++                    Picker("Tempo indicato", selection: $viewModel.elapsedRings) {
++                        Text("Trascorso").tag(true)
++                        Text("Residuo").tag(false)
++                    }.pickerStyle(.segmented)
++                }
++                Section(header: Text("CarPlay e Apple Watch"), footer: Text("Il sistema può applicare una tinta allo sfondo.")) {
++                    Toggle("Sfondo trasparente", isOn: $viewModel.clearDashboard)
++                }
++                Section(header: Text("Colori della glicemia"), footer: Text("Le soglie modificano solo i colori della Live Activity.")) {
++                    Toggle("Colora valori e frecce", isOn: $viewModel.useLimits)
++                    if viewModel.useLimits {
++                        if displayGlucosePreference.unit == .millimolesPerLiter {
++                            TextInput(label: "Limite superiore", value: $viewModel.upperLimitChartMmol)
++                            TextInput(label: "Limite inferiore", value: $viewModel.lowerLimitChartMmol)
+                         } else {
+-                            TextInput(label: "Upper limit", value: $viewModel.upperLimitChartMg)
+-                                .transition(.move(edge: viewModel.useLimits ? .top : .bottom))
+-                                .onChange(of: viewModel.upperLimitChartMg) { _ in
+-                                    self.isDirty = previousViewModel.upperLimitChartMg != viewModel.upperLimitChartMg
+-                                }
+-                            TextInput(label: "Lower limit", value: $viewModel.lowerLimitChartMg)
+-                                .transition(.move(edge: viewModel.useLimits ? .top : .bottom))
+-                                .onChange(of: viewModel.lowerLimitChartMg) { _ in
+-                                    self.isDirty = previousViewModel.lowerLimitChartMg != viewModel.lowerLimitChartMg
+-                           }
++                            TextInput(label: "Limite superiore", value: $viewModel.upperLimitChartMg)
++                            TextInput(label: "Limite inferiore", value: $viewModel.lowerLimitChartMg)
+                         }
+                     }
+                 }
+-                
+-                Section(header: Text("Configure Lock Screen / Carplay Row")) {
+-                    NavigationLink(
+-                        destination: LiveActivityBottomRowManagerView(),
+-                        label: { Text(NSLocalizedString("Configure Display", comment: "")) }
+-                    )
+-                }
+             }
+-            .animation(.easeInOut, value: UUID())
+             .insetGroupedListStyle()
+             
+             Spacer()
+             Button(action: save) {
+-                Text(NSLocalizedString("Save", comment: ""))
++                Text("Salva")
+             }
+             .buttonStyle(ActionButtonStyle())
+             .disabled(!isDirty)
+             .padding([.bottom, .horizontal])
+         }
+-            .navigationBarTitle(Text(NSLocalizedString("Live activity", comment: "Live activity screen title")))
++            .navigationBarTitle(Text("Live Activity"))
+     }
+     
+     @ViewBuilder
+@@ -124,6 +92,8 @@ struct LiveActivityManagementView: View {
+     
+     private func save() {
+         var settings = UserDefaults.standard.liveActivity ?? LiveActivitySettings()
++        settings.elapsedRings = viewModel.elapsedRings
++        settings.clearDashboard = viewModel.clearDashboard
+         settings.enabled = viewModel.enabled
+         settings.mode = viewModel.mode
+         settings.addPredictiveLine = viewModel.addPredictiveLine
+@@ -136,7 +106,6 @@ struct LiveActivityManagementView: View {
+         UserDefaults.standard.liveActivity = settings
+         NotificationCenter.default.post(name: .LiveActivitySettingsChanged, object: settings)
+         
+-        self.isDirty = false
+         previousViewModel = LiveActivityManagementViewModel()
+     }
+ }
+diff --git a/Loop/LoopCore/LiveActivitySettings.swift b/Loop/LoopCore/LiveActivitySettings.swift
+index 157fc05..fa54111 100644
+--- a/Loop/LoopCore/LiveActivitySettings.swift
++++ b/Loop/LoopCore/LiveActivitySettings.swift
+@@ -79,6 +79,8 @@ public enum LiveActivityMode: Codable, CustomStringConvertible {
+ }
+ 
+ public struct LiveActivitySettings: Codable, Equatable {
++    public var elapsedRings: Bool = true
++    public var clearDashboard: Bool = true
+     public var enabled: Bool
+     public var mode: LiveActivityMode
+     public var addPredictiveLine: Bool
+@@ -90,6 +92,8 @@ public struct LiveActivitySettings: Codable, Equatable {
+     public var bottomRowConfiguration: [BottomRowConfiguration]
+     
+     private enum CodingKeys: String, CodingKey {
++        case elapsedRings
++        case clearDashboard
+         case enabled
+         case mode
+         case addPredictiveLine
+@@ -109,6 +113,8 @@ public struct LiveActivitySettings: Codable, Equatable {
+     public init(from decoder:Decoder) throws {
+         let values = try decoder.container(keyedBy: CodingKeys.self)
+ 
++        self.elapsedRings = try values.decodeIfPresent(Bool.self, forKey: .elapsedRings) ?? true
++        self.clearDashboard = try values.decodeIfPresent(Bool.self, forKey: .clearDashboard) ?? true
+         self.enabled = try values.decode(Bool.self, forKey: .enabled)
+         self.mode = try values.decodeIfPresent(LiveActivityMode.self, forKey: .mode) ?? .large
+         self.addPredictiveLine = try values.decode(Bool.self, forKey: .addPredictiveLine)
+@@ -133,7 +139,9 @@ public struct LiveActivitySettings: Codable, Equatable {
+     }
+     
+     public static func == (lhs: LiveActivitySettings, rhs: LiveActivitySettings) -> Bool {
+-        return lhs.addPredictiveLine == rhs.addPredictiveLine &&
++        return lhs.clearDashboard == rhs.clearDashboard &&
++            lhs.elapsedRings == rhs.elapsedRings &&
++            lhs.addPredictiveLine == rhs.addPredictiveLine &&
+             lhs.mode == rhs.mode &&
+             lhs.useLimits == rhs.useLimits &&
+             lhs.lowerLimitChartMmol == rhs.lowerLimitChartMmol &&
+@@ -143,7 +151,9 @@ public struct LiveActivitySettings: Codable, Equatable {
+     }
+     
+     public static func != (lhs: LiveActivitySettings, rhs: LiveActivitySettings) -> Bool {
+-        return lhs.addPredictiveLine != rhs.addPredictiveLine ||
++        return lhs.clearDashboard != rhs.clearDashboard ||
++            lhs.elapsedRings != rhs.elapsedRings ||
++            lhs.addPredictiveLine != rhs.addPredictiveLine ||
+             lhs.mode != rhs.mode ||
+             lhs.useLimits != rhs.useLimits ||
+             lhs.lowerLimitChartMmol != rhs.lowerLimitChartMmol ||
 diff --git a/LoopKit/LoopKit/DeviceManager/DeviceManager.swift b/LoopKit/LoopKit/DeviceManager/DeviceManager.swift
 index 348f783..a8c2b22 100644
 --- a/LoopKit/LoopKit/DeviceManager/DeviceManager.swift
