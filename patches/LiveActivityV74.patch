@@ -91,7 +91,7 @@ index b288c71..e69a71a 100644
 +    }
 +
 +    private func details(_ state: GlucoseActivityAttributes.ContentState, expanded: Bool) -> some View {
-+        let elapsed = state.elapsedRings ?? true
++        let elapsed = state.elapsedRings ?? false
 +        let time = Text(state.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "it_IT"))))
 +            .font(.system(size: expanded ? 12 : 11, weight: .bold, design: .rounded)).monospacedDigit()
 +        let rings = HStack(spacing: 4) {
@@ -675,7 +675,7 @@ index 157fc05..fa54111 100644
  }
  
  public struct LiveActivitySettings: Codable, Equatable {
-+    public var elapsedRings: Bool = true
++    public var elapsedRings: Bool = false
 +    public var clearDashboard: Bool = true
      public var enabled: Bool
      public var mode: LiveActivityMode
@@ -693,7 +693,7 @@ index 157fc05..fa54111 100644
      public init(from decoder:Decoder) throws {
          let values = try decoder.container(keyedBy: CodingKeys.self)
  
-+        self.elapsedRings = try values.decodeIfPresent(Bool.self, forKey: .elapsedRings) ?? true
++        self.elapsedRings = try values.decodeIfPresent(Bool.self, forKey: .elapsedRings) ?? false
 +        self.clearDashboard = try values.decodeIfPresent(Bool.self, forKey: .clearDashboard) ?? true
          self.enabled = try values.decode(Bool.self, forKey: .enabled)
          self.mode = try values.decodeIfPresent(LiveActivityMode.self, forKey: .mode) ?? .large
