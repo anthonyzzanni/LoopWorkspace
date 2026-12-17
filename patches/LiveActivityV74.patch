@@ -54,10 +54,25 @@ index bee1f32..72ec279 100644
          raw["cgmStatusHighlightContext"] = cgmStatusHighlightContext?.rawValue
          raw["cgmLifecycleProgressContext"] = cgmLifecycleProgressContext?.rawValue
 diff --git a/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift b/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift
-index b288c71..6a105ae 100644
+index b288c71..b95d571 100644
 --- a/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift	
 +++ b/Loop/Loop Widget Extension/Live Activity/GlucoseLiveActivityConfiguration.swift	
-@@ -84,12 +84,27 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -55,6 +55,8 @@ struct GlucoseLiveActivityConfiguration: Widget {
+         let context: ActivityViewContext<GlucoseActivityAttributes>
+         @Environment(\.activityFamily) private var activityFamily
+ 
++        @Environment(\.colorScheme) private var dashboardScheme
++
+         var body: some View {
+             if activityFamily == .small {
+                 // WatchOS & CarPlay supplemental view - show only bottom row
+@@ -79,17 +81,32 @@ struct GlucoseLiveActivityConfiguration: Widget {
+             context: ActivityViewContext<GlucoseActivityAttributes>
+         ) -> some View {
+             GlucoseLiveActivityConfiguration().compactLockScreenView(
+-                context: context
++                context: context, scheme: dashboardScheme
+             )
          }
      }
  
@@ -86,7 +101,7 @@ index b288c71..6a105ae 100644
                  if context.attributes.mode == .large {
                      HStack(spacing: 15) {
                          loopIcon(context)
-@@ -113,7 +128,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -113,7 +130,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
                                  preset: context.state.preset,
                                  yAxisMarks: context.state.yAxisMarks
                              )
@@ -95,7 +110,7 @@ index b288c71..6a105ae 100644
                          } else {
                              ChartView(
                                  glucoseSamples: context.state.glucoseSamples,
-@@ -128,50 +143,16 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -128,50 +145,16 @@ struct GlucoseLiveActivityConfiguration: Widget {
                                  preset: context.state.preset,
                                  yAxisMarks: context.state.yAxisMarks
                              )
@@ -152,7 +167,7 @@ index b288c71..6a105ae 100644
                  }
              }
              if context.state.ended {
-@@ -194,8 +175,14 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -194,14 +177,20 @@ struct GlucoseLiveActivityConfiguration: Widget {
              }
          }
          .privacySensitive()
@@ -169,13 +184,21 @@ index b288c71..6a105ae 100644
          .activityBackgroundTint(Color.clear)
      }
  
-@@ -212,40 +199,13 @@ struct GlucoseLiveActivityConfiguration: Widget {
+     @ViewBuilder
+     private func compactLockScreenView(
+-        context: ActivityViewContext<GlucoseActivityAttributes>
++        context: ActivityViewContext<GlucoseActivityAttributes>, scheme: ColorScheme
+     ) -> some View {
+         let glucoseFormatter = NumberFormatter.glucoseFormatter(
+             for: context.state.isMmol
+@@ -212,40 +201,16 @@ struct GlucoseLiveActivityConfiguration: Widget {
              ? HKUnit.millimolesPerLiter.localizedShortUnitString
              : HKUnit.milligramsPerDeciliter.localizedShortUnitString
          
 -        let glucoseColor = !context.attributes.useLimits ? .primary : getGlucoseColor(context: context)
 -        let currentBG = (glucoseFormatter.string(from: context.state.currentGlucose) ?? "??") + getArrowImage(context.state.trendType)
-+        let light = context.state.lightDashboard == true
++        let light = context.state.lightDashboard ?? (scheme == .light)
++        let clear = context.state.lightDashboard == false && context.state.clearDashboard == true
 +        let paper = Color(red: 0.94, green: 0.95, blue: 0.97)
          let eventualBG = formatEventualBG(value: context.state.eventualGlucose, formatter: glucoseFormatter)
 -        
@@ -208,14 +231,16 @@ index b288c71..6a105ae 100644
 -        .frame(maxWidth: .infinity, maxHeight: .infinity)  // Allow HStack to use full available width
 +        layout(context).dashboard(light: light, useLimits: context.attributes.useLimits, unit: unit,
 +                                  eventualBG: eventualBG, status: loopIcon(context, size: 24))
++        .environment(\.colorScheme, light ? .light : .dark)
++        .background(light || clear ? Color.clear : Color(white: 0.11))
          .privacySensitive()
 -        .padding(.all, 14)
 -        .background(Color.clear)
-+        .activityBackgroundTint(light ? paper : (context.state.clearDashboard == true ? Color.clear : nil))
++        .activityBackgroundTint(light ? paper : (clear ? Color.clear : Color(white: 0.11)))
      }
      
      private func formatEventualBG(value: Double?, formatter: NumberFormatter) -> String {
-@@ -269,21 +229,21 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -269,21 +234,21 @@ struct GlucoseLiveActivityConfiguration: Widget {
          return DynamicIsland {
              DynamicIslandExpandedRegion(.leading) {
                  HStack(alignment: .center) {
@@ -242,7 +267,7 @@ index b288c71..6a105ae 100644
                          .font(.headline)
                      Text(
                          context.state.isMmol
-@@ -296,40 +256,49 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -296,40 +261,49 @@ struct GlucoseLiveActivityConfiguration: Widget {
                  }
              }
              DynamicIslandExpandedRegion(.bottom) {
@@ -326,7 +351,7 @@ index b288c71..6a105ae 100644
              }
          } compactLeading: {
              Text(
-@@ -341,7 +310,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
+@@ -341,7 +315,7 @@ struct GlucoseLiveActivityConfiguration: Widget {
              .minimumScaleFactor(0.1)
          } compactTrailing: {
              Text(context.state.delta)
@@ -576,7 +601,7 @@ index 1b3328d..61608ea 100644
 +    }
 +}
 diff --git a/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift b/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift
-index 5d9122c..7528ada 100644
+index 5d9122c..cf9ca91 100644
 --- a/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift	
 +++ b/Loop/Loop/Managers/Live Activity/LiveActivityManager.swift	
 @@ -118,13 +118,6 @@ class LiveActivityManager : LiveActivityManagerProxy {
@@ -617,7 +642,7 @@ index 5d9122c..7528ada 100644
              
 +            state.bar = self.settings.bar
 +            state.elapsedRings = self.settings.elapsedRings
-+            state.lightDashboard = self.settings.lightDashboard
++            state.lightDashboard = self.settings.automaticDashboard ? nil : self.settings.lightDashboard
 +            state.clearDashboard = self.settings.clearDashboard
 +            state.activityIOB = await self.getInsulinOnBoard()
 +            if let snapshot = statusContext, let stamp = snapshot.createdAt,
@@ -634,46 +659,50 @@ index 5d9122c..7528ada 100644
                  state: state,
                  staleDate: Date.now.addingTimeInterval(.hours(1))
 diff --git a/Loop/Loop/View Models/LiveActivityManagementViewModel.swift b/Loop/Loop/View Models/LiveActivityManagementViewModel.swift
-index 46fc560..52dd1b3 100644
+index 46fc560..8409959 100644
 --- a/Loop/Loop/View Models/LiveActivityManagementViewModel.swift	
 +++ b/Loop/Loop/View Models/LiveActivityManagementViewModel.swift	
-@@ -10,6 +10,10 @@ import Foundation
+@@ -10,6 +10,11 @@ import Foundation
  import LoopCore
  
  class LiveActivityManagementViewModel : ObservableObject {
 +    @Published var bar: ActivityBarAppearance
 +    @Published var elapsedRings: Bool
++    @Published var automaticDashboard: Bool
 +    @Published var lightDashboard: Bool
 +    @Published var clearDashboard: Bool
      @Published var enabled: Bool
      @Published var mode: LiveActivityMode
      @Published var isEditingMode: Bool = false
-@@ -23,6 +27,10 @@ class LiveActivityManagementViewModel : ObservableObject {
+@@ -23,6 +28,11 @@ class LiveActivityManagementViewModel : ObservableObject {
      init() {
          let liveActivitySettings = UserDefaults.standard.liveActivity ?? LiveActivitySettings()
          
 +        self.bar = liveActivitySettings.bar
 +        self.elapsedRings = liveActivitySettings.elapsedRings
++        self.automaticDashboard = liveActivitySettings.automaticDashboard
 +        self.lightDashboard = liveActivitySettings.lightDashboard
 +        self.clearDashboard = liveActivitySettings.clearDashboard
          self.enabled = liveActivitySettings.enabled
          self.mode = liveActivitySettings.mode
          self.addPredictiveLine = liveActivitySettings.addPredictiveLine
 diff --git a/Loop/Loop/Views/LiveActivityManagementView.swift b/Loop/Loop/Views/LiveActivityManagementView.swift
-index fac5576..52b8151 100644
+index fac5576..86ac71e 100644
 --- a/Loop/Loop/Views/LiveActivityManagementView.swift
 +++ b/Loop/Loop/Views/LiveActivityManagementView.swift
-@@ -16,99 +16,74 @@ struct LiveActivityManagementView: View {
+@@ -16,99 +16,88 @@ struct LiveActivityManagementView: View {
      @StateObject private var viewModel = LiveActivityManagementViewModel()
      @State private var previousViewModel = LiveActivityManagementViewModel()
      
 -    @State private var isDirty = false
 -   
++    @State private var nightPreview = false
 +    @State private var surface = 0
 +
 +    private var isDirty: Bool {
 +        viewModel.bar != previousViewModel.bar ||
 +        viewModel.elapsedRings != previousViewModel.elapsedRings ||
++        viewModel.automaticDashboard != previousViewModel.automaticDashboard ||
 +        viewModel.lightDashboard != previousViewModel.lightDashboard ||
 +        viewModel.clearDashboard != previousViewModel.clearDashboard ||
 +        viewModel.enabled != previousViewModel.enabled ||
@@ -713,16 +742,41 @@ index fac5576..52b8151 100644
 -                            ResizeablePicker(selection: self.$viewModel.mode.animation(),
 -                                             data: LiveActivityMode.all,
 -                                             formatter: { $0.name() })
--                        }
--                    )
--                    .onChange(of: viewModel.mode) { _ in
--                        self.isDirty = previousViewModel.mode != viewModel.mode
--                    }
 +                Section(header: Text("Schermata di blocco")) {
 +                    Picker("Formato", selection: $viewModel.mode) {
 +                        Text("Solo barra").tag(LiveActivityMode.small)
 +                        Text("Con grafico").tag(LiveActivityMode.large)
 +                    }.pickerStyle(.segmented)
++                }
++                appearanceSection
++                Section(header: Text("Grafico e Dynamic Island")) {
++                    Toggle("Mostra previsione", isOn: $viewModel.addPredictiveLine)
++                }
++                Section(header: Text("Anelli dei dispositivi"), footer: Text("Azzurro per il sensore, verde per il Pod. L’arancione indica il periodo supplementare del sensore. Il punto interrogativo indica dati mancanti.")) {
++                    Picker("Tempo indicato", selection: $viewModel.elapsedRings) {
++                        Text("Trascorso").tag(true)
++                        Text("Residuo").tag(false)
++                    }.pickerStyle(.segmented)
++                }
++                Section(header: Text("CarPlay e Apple Watch"), footer: Text("Auto segue il tema comunicato al widget dal sistema. Il segnale dei fari non è disponibile direttamente.")) {
++                    Picker("Tema", selection: Binding(
++                        get: { viewModel.automaticDashboard ? 0 : (viewModel.lightDashboard ? 1 : 2) },
++                        set: { choice in
++                            viewModel.automaticDashboard = choice == 0
++                            if choice != 0 { viewModel.lightDashboard = choice == 1 }
++                            if choice == 2 { viewModel.clearDashboard = false }
+                         }
+-                    )
+-                    .onChange(of: viewModel.mode) { _ in
+-                        self.isDirty = previousViewModel.mode != viewModel.mode
++                    )) {
++                        Text("Auto").tag(0)
++                        Text("Chiaro").tag(1)
++                        Text("Scuro").tag(2)
++                    }.pickerStyle(.segmented)
++                    if !viewModel.automaticDashboard && !viewModel.lightDashboard {
++                        Toggle("Sfondo trasparente", isOn: $viewModel.clearDashboard)
+                     }
                  }
 -                
 -                Section(header: Text("Display Control Options")) {
@@ -750,21 +804,6 @@ index fac5576..52b8151 100644
 -                                .onChange(of: viewModel.lowerLimitChartMmol) { _ in
 -                                    self.isDirty = previousViewModel.lowerLimitChartMmol != viewModel.lowerLimitChartMmol
 -                                }
-+                appearanceSection
-+                Section(header: Text("Grafico e Dynamic Island")) {
-+                    Toggle("Mostra previsione", isOn: $viewModel.addPredictiveLine)
-+                }
-+                Section(header: Text("Anelli dei dispositivi"), footer: Text("Azzurro per il sensore, verde per il Pod. L’arancione indica il periodo supplementare del sensore. Il punto interrogativo indica dati mancanti.")) {
-+                    Picker("Tempo indicato", selection: $viewModel.elapsedRings) {
-+                        Text("Trascorso").tag(true)
-+                        Text("Residuo").tag(false)
-+                    }.pickerStyle(.segmented)
-+                }
-+                Section(header: Text("CarPlay e Apple Watch"), footer: Text("Lo sfondo chiaro resta attivo anche di notte. Se la trasparenza lascia il riquadro scuro, prova questa opzione.")) {
-+                    Toggle("Forza sfondo chiaro", isOn: $viewModel.lightDashboard)
-+                    Toggle("Sfondo trasparente", isOn: $viewModel.clearDashboard)
-+                        .disabled(viewModel.lightDashboard)
-+                }
 +                Section(header: Text("Colori della glicemia"), footer: Text("Le soglie modificano solo i colori della Live Activity.")) {
 +                    Toggle("Colora valori e frecce", isOn: $viewModel.useLimits)
 +                    if viewModel.useLimits {
@@ -812,7 +851,7 @@ index fac5576..52b8151 100644
      }
      
      @ViewBuilder
-@@ -122,8 +97,136 @@ struct LiveActivityManagementView: View {
+@@ -122,8 +111,141 @@ struct LiveActivityManagementView: View {
          }
      }
      
@@ -854,6 +893,9 @@ index fac5576..52b8151 100644
 +                Text("Espansa").tag(1)
 +                Text("CarPlay").tag(2)
 +            }.pickerStyle(.segmented)
++            if surface == 2 && viewModel.automaticDashboard {
++                Toggle("Simula tema scuro", isOn: $nightPreview)
++            }
 +            if #available(iOS 16.2, *) {
 +                demoSurface
 +                    .environment(\.colorScheme, .dark)
@@ -927,10 +969,11 @@ index fac5576..52b8151 100644
 +                }
 +                .padding(.vertical, 12).background(Color.black).clipShape(RoundedRectangle(cornerRadius: 28))
 +            } else {
-+                demo.dashboard(light: viewModel.lightDashboard, useLimits: viewModel.useLimits,
++                let light = viewModel.automaticDashboard ? !nightPreview : viewModel.lightDashboard
++                demo.dashboard(light: light, useLimits: viewModel.useLimits,
 +                               unit: unit, eventualBG: mmol ? "6,8" : "122", status: ring)
 +                    .frame(height: 88)
-+                    .background(Color.black.opacity(viewModel.clearDashboard ? 0.18 : 0.78))
++                    .background(!viewModel.automaticDashboard && viewModel.clearDashboard ? Color.black.opacity(0.18) : Color(white: 0.11))
 +                    .clipShape(RoundedRectangle(cornerRadius: 19))
 +            }
 +        }
@@ -944,12 +987,13 @@ index fac5576..52b8151 100644
          var settings = UserDefaults.standard.liveActivity ?? LiveActivitySettings()
 +        settings.bar = viewModel.bar
 +        settings.elapsedRings = viewModel.elapsedRings
++        settings.automaticDashboard = viewModel.automaticDashboard
 +        settings.lightDashboard = viewModel.lightDashboard
 +        settings.clearDashboard = viewModel.clearDashboard
          settings.enabled = viewModel.enabled
          settings.mode = viewModel.mode
          settings.addPredictiveLine = viewModel.addPredictiveLine
-@@ -136,7 +239,6 @@ struct LiveActivityManagementView: View {
+@@ -136,7 +258,6 @@ struct LiveActivityManagementView: View {
          UserDefaults.standard.liveActivity = settings
          NotificationCenter.default.post(name: .LiveActivitySettingsChanged, object: settings)
          
@@ -958,10 +1002,10 @@ index fac5576..52b8151 100644
      }
  }
 diff --git a/Loop/LoopCore/LiveActivitySettings.swift b/Loop/LoopCore/LiveActivitySettings.swift
-index 157fc05..94db9ff 100644
+index 157fc05..6bc97eb 100644
 --- a/Loop/LoopCore/LiveActivitySettings.swift
 +++ b/Loop/LoopCore/LiveActivitySettings.swift
-@@ -78,7 +78,37 @@ public enum LiveActivityMode: Codable, CustomStringConvertible {
+@@ -78,7 +78,38 @@ public enum LiveActivityMode: Codable, CustomStringConvertible {
      }
  }
  
@@ -994,39 +1038,43 @@ index 157fc05..94db9ff 100644
  public struct LiveActivitySettings: Codable, Equatable {
 +    public var bar = ActivityBarAppearance()
 +    public var elapsedRings: Bool = false
++    public var automaticDashboard: Bool = true
 +    public var lightDashboard: Bool = false
 +    public var clearDashboard: Bool = true
      public var enabled: Bool
      public var mode: LiveActivityMode
      public var addPredictiveLine: Bool
-@@ -90,6 +120,10 @@ public struct LiveActivitySettings: Codable, Equatable {
+@@ -90,6 +121,11 @@ public struct LiveActivitySettings: Codable, Equatable {
      public var bottomRowConfiguration: [BottomRowConfiguration]
      
      private enum CodingKeys: String, CodingKey {
 +        case bar
 +        case elapsedRings
++        case automaticDashboard
 +        case lightDashboard
 +        case clearDashboard
          case enabled
          case mode
          case addPredictiveLine
-@@ -109,6 +143,10 @@ public struct LiveActivitySettings: Codable, Equatable {
+@@ -109,6 +145,11 @@ public struct LiveActivitySettings: Codable, Equatable {
      public init(from decoder:Decoder) throws {
          let values = try decoder.container(keyedBy: CodingKeys.self)
  
 +        self.bar = try values.decodeIfPresent(ActivityBarAppearance.self, forKey: .bar) ?? ActivityBarAppearance()
 +        self.elapsedRings = try values.decodeIfPresent(Bool.self, forKey: .elapsedRings) ?? false
++        self.automaticDashboard = try values.decodeIfPresent(Bool.self, forKey: .automaticDashboard) ?? true
 +        self.lightDashboard = try values.decodeIfPresent(Bool.self, forKey: .lightDashboard) ?? false
 +        self.clearDashboard = try values.decodeIfPresent(Bool.self, forKey: .clearDashboard) ?? true
          self.enabled = try values.decode(Bool.self, forKey: .enabled)
          self.mode = try values.decodeIfPresent(LiveActivityMode.self, forKey: .mode) ?? .large
          self.addPredictiveLine = try values.decode(Bool.self, forKey: .addPredictiveLine)
-@@ -133,7 +171,11 @@ public struct LiveActivitySettings: Codable, Equatable {
+@@ -133,7 +174,12 @@ public struct LiveActivitySettings: Codable, Equatable {
      }
      
      public static func == (lhs: LiveActivitySettings, rhs: LiveActivitySettings) -> Bool {
 -        return lhs.addPredictiveLine == rhs.addPredictiveLine &&
 +        return lhs.bar == rhs.bar &&
++            lhs.automaticDashboard == rhs.automaticDashboard &&
 +            lhs.lightDashboard == rhs.lightDashboard &&
 +            lhs.clearDashboard == rhs.clearDashboard &&
 +            lhs.elapsedRings == rhs.elapsedRings &&
@@ -1034,12 +1082,13 @@ index 157fc05..94db9ff 100644
              lhs.mode == rhs.mode &&
              lhs.useLimits == rhs.useLimits &&
              lhs.lowerLimitChartMmol == rhs.lowerLimitChartMmol &&
-@@ -143,7 +185,11 @@ public struct LiveActivitySettings: Codable, Equatable {
+@@ -143,7 +189,12 @@ public struct LiveActivitySettings: Codable, Equatable {
      }
      
      public static func != (lhs: LiveActivitySettings, rhs: LiveActivitySettings) -> Bool {
 -        return lhs.addPredictiveLine != rhs.addPredictiveLine ||
 +        return lhs.bar != rhs.bar ||
++            lhs.automaticDashboard != rhs.automaticDashboard ||
 +            lhs.lightDashboard != rhs.lightDashboard ||
 +            lhs.clearDashboard != rhs.clearDashboard ||
 +            lhs.elapsedRings != rhs.elapsedRings ||
